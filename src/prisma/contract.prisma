@@ -1,0 +1,232 @@
+
+// use prisma-8
+
+enum LessonType {
+  HIRAGANA
+  KATAKANA
+  VOCABULARY
+  GRAMMAR
+  KANJI
+  CONVERSATION
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRANSLATION
+  READING
+  WRITING
+}
+
+enum ReviewType {
+  VOCABULARY
+  KANJI
+}
+
+model User {
+  id             String   @id @onCreate(cuid(2))
+  name           String
+  email          String   @unique
+  password       String
+  image          String?
+  dailyGoal      Int      @default(60)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @onCreate(now()) @onUpdate(now())
+
+  lessonProgress LessonProgress[]
+  quizAttempts   QuizAttempt[]
+  reviewItems    ReviewItem[]
+  studySessions  StudySession[]
+}
+
+model Course {
+  id          String   @id @onCreate(cuid(2))
+  title       String
+  slug        String   @unique
+  description Text?
+  level       Int      @default(0)
+  order       Int      @default(0)
+  isPublished Boolean  @default(false)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @onCreate(now()) @onUpdate(now())
+
+  lessons     Lesson[]
+}
+
+model Lesson {
+  id          String     @id @onCreate(cuid(2))
+  courseId    String
+  title       String
+  slug        String
+  description Text?
+  content     Json
+  type        LessonType
+  duration    Int        @default(10)
+  order       Int        @default(0)
+  isPublished Boolean    @default(false)
+
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @onCreate(now()) @onUpdate(now())
+
+  course      Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  progress    LessonProgress[]
+  quizzes     Quiz[]
+
+  @@unique([courseId, slug])
+  @@index([courseId, order])
+}
+
+model LessonProgress {
+  id          String         @id @onCreate(cuid(2))
+  userId      String
+  lessonId    String
+  status      ProgressStatus @default(NOT_STARTED)
+  score       Int?
+  completedAt DateTime?
+  updatedAt   DateTime       @onCreate(now()) @onUpdate(now())
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, status])
+}
+
+model VocabularyCategory {
+  id           String        @id @onCreate(cuid(2))
+  name         String
+  slug         String        @unique
+  description  String?
+
+  vocabularies Vocabulary[]
+}
+
+model Vocabulary {
+  id             String   @id @onCreate(cuid(2))
+  categoryId     String?
+  japanese       String
+  reading        String?
+  romaji         String?
+  meaning        String
+  example        Text?
+  exampleMeaning Text?
+  audioUrl       String?
+  jlptLevel      Int?
+  isActive       Boolean  @default(true)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @onCreate(now()) @onUpdate(now())
+
+  category       VocabularyCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  reviewItems    ReviewItem[]
+
+  @@index([japanese])
+  @@index([categoryId])
+  @@index([jlptLevel])
+}
+
+model Kanji {
+  id          String   @id @onCreate(cuid(2))
+  character   String   @unique
+  meaning     String
+  onyomi      String[]
+  kunyomi     String[]
+  strokes     Int?
+  jlptLevel   Int?
+  examples    Json?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @onCreate(now()) @onUpdate(now())
+
+  reviewItems ReviewItem[]
+}
+
+model Quiz {
+  id          String   @id @onCreate(cuid(2))
+  lessonId    String?
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+
+  lesson      Lesson?  @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  questions   QuizQuestion[]
+  attempts    QuizAttempt[]
+}
+
+model QuizQuestion {
+  id          String       @id @onCreate(cuid(2))
+  quizId      String
+  question    Text
+  explanation Text?
+  type        QuestionType
+  order       Int          @default(0)
+
+  quiz        Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options     QuizOption[]
+}
+
+model QuizOption {
+  id          String       @id @onCreate(cuid(2))
+  questionId  String
+  label       String
+  value       String
+  isCorrect   Boolean      @default(false)
+
+  question    QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model QuizAttempt {
+  id          String   @id @onCreate(cuid(2))
+  userId      String
+  quizId      String
+  score       Int
+  total       Int
+  correct     Int
+  duration    Int?
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ReviewItem {
+  id             String      @id @onCreate(cuid(2))
+  userId         String
+  vocabularyId   String?
+  kanjiId        String?
+  type           ReviewType
+
+  interval       Int         @default(0)
+  easeFactor     Float       @default(2.5)
+  repetitions    Int         @default(0)
+  nextReviewAt   DateTime    @default(now())
+  lastReviewedAt DateTime?
+
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary     Vocabulary? @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+  kanji          Kanji?      @relation(fields: [kanjiId], references: [id], onDelete: Cascade)
+
+  @@index([userId, nextReviewAt])
+}
+
+model StudySession {
+  id        String   @id @onCreate(cuid(2))
+  userId    String
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+  duration  Int      @default(0)
+  activity  String?
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
